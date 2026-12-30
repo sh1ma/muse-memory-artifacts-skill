@@ -1,5 +1,5 @@
 name: muse_memory_artifacts
 title: Muse memory on Cloudflare Artifacts
-description: Manage Muse persona and memory sets as Git repositories on Cloudflare Artifacts through the cf CLI, with fork, shallow-fork, clone, and guarded materialization.
+description: Manage Muse persona and memory sets as Git repositories on Cloudflare Artifacts through the Cloudflare connector, with fork, shallow-fork, clone, and guarded materialization.
 category: "Work and knowledge"
 include_in_prompt: false

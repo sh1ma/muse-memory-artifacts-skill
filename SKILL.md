@@ -8,23 +8,24 @@
 - Use fork for a new set that keeps history, and shallow-fork for a new set that starts from one commit as a single parentless commit.
 - Remember that switching files mid-conversation does not replace already injected context. Verified 2026-12-28: fresh sessions inject the swapped IDENTITY/MEMORY, but display name and avatar must be switched separately (they do not follow a file switch), and `memory_search` did not follow immediately.
 
-## cf CLI setup
+## Connect Cloudflare
 
-- Use the Cloudflare `cf` CLI, never wrangler, when the user names cf.
-- Use the pinned local install at `~/workspace/muse-memory-artifacts/node_modules/.bin/cf` when it exists, and check `cf --version` plus `cf auth whoami` before any Artifacts operation.
-- When the cf binary is missing, run the helper's `install-cf` command first; it installs the pinned cf@1.4.0 into `~/workspace/muse-memory-artifacts/` (override with `CF_INSTALL_DIR`, `CF_VERSION`, or `CF_BIN`). Report that its dependency tree is large because it pulls in miniflare and workerd.
-- Start `cf auth login --no-browser` in the background when login is missing, give the user the device verification link and code immediately because the code expires in five minutes, and wait for the completion handoff instead of polling in a loop.
-- Warn before login that the VM has no OS keyring, so cf stores OAuth credentials in a plaintext config file with mode 0600, and that the default login grants hundreds of scopes including `artifacts.read` and `artifacts.write`.
+- Use the built-in [Cloudflare connector](/opt/hatch/connectors/cloudflare/CONNECTOR.md) at `/opt/hatch/bin/cloudflare` for every Artifacts API call. Do not install or use the `cf` CLI or wrangler.
+- Run the helper's `status` command first. When it reports that Cloudflare is not connected, run `/opt/hatch/bin/cloudflare authorize-url` and share only the returned `connect_url`. Never ask for a password or API token in chat.
+- Tell the user before they open the link that the permission page may start from a minimal preset without Artifacts, and that this skill needs Artifacts Read and Artifacts Write. When a call fails for a missing permission, ask the user to reconnect with those two added.
+- When a call reports that no account is selected, ask the user which account to use and set `CLOUDFLARE_ACCOUNT_ID` for the helper.
 
 ## Operate Artifacts
 
-- Run `~/workspace/custom-skills/muse_memory_artifacts/scripts/memory_artifacts.py status` first, and use its `list`, `fork-set`, `shallow-fork-set`, and `clone-set` commands instead of hand-rolling token handling.
+- Run `~/workspace/custom-skills/muse_memory_artifacts/scripts/memory_artifacts.py status` first, and use its `list`, `fork-set`, `shallow-fork-set`, `clone-set`, and `show-file` commands instead of hand-rolling token handling. The helper calls the connector's `execute` tool itself.
+- Never create a repo, fork, or repo token by calling `execute` directly, because the response would put a plaintext token in the conversation.
+- When a write fails or its result is unknown, check the current state with `list` before running it again.
 - Keep the experiment namespace `muse-memory` separate from any pre-existing namespace, and never touch repositories the task did not name.
 - Mint repo tokens with the shortest practical ttl, prefer `read` for clone and inspection, and use `write` only for push.
 - Pass repo tokens to git through the `GIT_ASKPASS` environment route in the helper script, never in argv, a remote URL, `.git/config`, chat, memory, or a committed file.
-- Redact tokens and the account subdomain from every summary, because repo create and fork responses contain a plaintext token and the remote contains the account id.
-- Pass `--commit <source HEAD>` to shallow-fork, because cf 1.4.0 requires it in non-interactive use and the target repository must already exist and be empty.
-- Verify a push through `cf artifacts namespaces repos files get <repo> --namespace <ns> --ref main --path MEMORY.md --text`, not only through git exit status.
+- Redact tokens and the account subdomain from every summary, because the remote contains the account id.
+- Shallow-fork only into a repository that is new or empty; the helper creates the target when it is missing and copies the source's current HEAD.
+- Verify a push through the helper's `show-file <set> MEMORY.md`, not only through git exit status.
 
 ## Guard the real memory
 
@@ -36,7 +37,7 @@
 
 ## Available connectors
 
-- [Cloudflare](/opt/hatch/connectors/cloudflare/CONNECTOR.md) for Cloudflare documentation search and API access when the cf CLI route is not the one the user asked for.
+- [Cloudflare](/opt/hatch/connectors/cloudflare/CONNECTOR.md) for all Artifacts API access and for Cloudflare documentation search.
 
 - Use `muse.connector_search` to find other connectors and `muse.skill_search` to find related skills.
 
@@ -44,9 +45,9 @@
 
 ## Websites
 
-- [Cloudflare Artifacts CLI commands](https://developers.cloudflare.com/artifacts/api/cli-commands/) for the current `cf artifacts` command shapes, which should be checked against local `--help` output before use.
+- [Cloudflare Artifacts REST API](https://developers.cloudflare.com/artifacts/api/rest-api/) for the routes the helper calls through the connector.
 
 ## Alternatives for better results
 
-- Keep memory only in the Muse VM when plaintext storage on Cloudflare or broad OAuth scopes are not acceptable, and use Artifacts only for dummy or encrypted sets.
+- Keep memory only in the Muse VM when plaintext storage on Cloudflare or the Artifacts permissions are not acceptable, and use Artifacts only for dummy or encrypted sets.
 - Encrypt before push when confidentiality matters more than diff and merge, and accept that Artifacts then stores opaque blobs.
