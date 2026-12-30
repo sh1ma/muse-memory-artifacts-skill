@@ -2,7 +2,8 @@
 
 A Muse skill for managing persona/memory sets as Git repositories on
 [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/),
-driven through the Cloudflare `cf` CLI (not wrangler).
+driven through Muse's built-in Cloudflare connector. No CLI install or API
+token is needed.
 
 One memory set = one Artifacts repository containing:
 
@@ -20,30 +21,44 @@ when an experiment proves out.
 
 ## Setup
 
-Requires Node.js 18+ (for the `cf` CLI) and Python 3.
+Runs in the Muse VM, and needs Python 3, git and the built-in Cloudflare
+connector (`/opt/hatch/bin/cloudflare`).
 
 ```sh
-# Install the pinned cf CLI locally if it is missing
-python3 scripts/memory_artifacts.py install-cf
-
-# Authenticate (device flow; see SKILL.md for the scope/plaintext warnings)
-~/workspace/muse-memory-artifacts/node_modules/.bin/cf auth login --no-browser
-
+# Shows whether Cloudflare is connected, then the namespaces and sets
 python3 scripts/memory_artifacts.py status
+
+# If it is not connected: open the returned connect_url and approve
+/opt/hatch/bin/cloudflare authorize-url
 ```
 
-Environment overrides: `CF_BIN`, `CF_INSTALL_DIR`, `CF_VERSION`,
-`ARTIFACTS_NAMESPACE` (default `muse-memory`).
+On Cloudflare's permission page, include **Artifacts Read** and
+**Artifacts Write**. The default preset may not contain them.
+
+Environment overrides: `ARTIFACTS_NAMESPACE` (default `muse-memory`),
+`CLOUDFLARE_ACCOUNT_ID` (only when the login can reach several accounts),
+`CLOUDFLARE_CONNECTOR_BIN`.
+
+### Moving from the cf CLI version
+
+Existing sets keep working, since they stay in the same namespace. The old
+CLI install and its plaintext login are no longer used. To remove them:
+
+```sh
+cd ~/workspace/muse-memory-artifacts
+node_modules/.bin/cf auth logout
+rm -rf node_modules package.json package-lock.json
+```
 
 ## Commands
 
 ```sh
-python3 scripts/memory_artifacts.py install-cf [--force]
 python3 scripts/memory_artifacts.py status
 python3 scripts/memory_artifacts.py list
 python3 scripts/memory_artifacts.py fork-set <src> <dst>
 python3 scripts/memory_artifacts.py shallow-fork-set <src> <dst>
 python3 scripts/memory_artifacts.py clone-set <name> <dest>
+python3 scripts/memory_artifacts.py show-file <name> <path> [--ref main]
 python3 scripts/memory_artifacts.py materialize <clone_dir> <dest>
 python3 scripts/memory_artifacts.py snapshot-real <name> \
     [--display-name <name>] [--avatar-file <path>] \
@@ -54,7 +69,8 @@ python3 scripts/memory_artifacts.py snapshot-real <name> \
 
 - Real memory is stored **in plaintext** on Cloudflare. `snapshot-real`
   is a dry run unless `--confirm-plaintext-real-memory` is given.
-- Repo tokens are passed to git via `GIT_ASKPASS`, never in argv, remote
+- The helper calls the connector itself, so repo tokens never reach the
+  conversation. Tokens are passed to git via `GIT_ASKPASS`, never in argv, remote
   URLs, `.git/config`, or logs; helper output redacts tokens and the
   account subdomain.
 - `materialize` refuses to write into the real home directory; switch
